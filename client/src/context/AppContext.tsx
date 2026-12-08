@@ -2,6 +2,9 @@ import React, { createContext, useCallback, useContext, useEffect, useRef, useSt
 import { useNavigate } from 'react-router-dom';
 import { api } from '../lib/api';
 import { playChime, primeAudioContext } from '../lib/audio';
+import { restoreWorkspaceFromCloud, syncWorkspaceToCloud } from '../lib/cloudSync';
+import { isVerifiedStudioOwner, studioAuth } from '../lib/firebase';
+import { onAuthStateChanged } from 'firebase/auth';
 import { urlBase64ToUint8Array } from '../lib/date';
 import { applyTheme, getStoredTheme, resolveTheme } from '../lib/theme';
 import type {
@@ -267,6 +270,32 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     refreshNotifications();
     refreshApprovalsCount();
   }, [refreshUser, refreshNotifications, refreshApprovalsCount]);
+
+  // Cross-device & post-update cloud workspace auto-restore & sync
+  useEffect(() => {
+    let timer: number | null = null;
+    const unsub = onAuthStateChanged(studioAuth, (u) => {
+      if (isVerifiedStudioOwner(u)) {
+        void restoreWorkspaceFromCloud().then((imported) => {
+          if (imported > 0) {
+            pushToast({ title: `Restored ${imported} item(s) from Cloud`, tone: 'success' });
+          }
+          void syncWorkspaceToCloud();
+        });
+        if (timer) window.clearInterval(timer);
+        timer = window.setInterval(() => {
+          void syncWorkspaceToCloud();
+        }, 60_000);
+      } else if (timer) {
+        window.clearInterval(timer);
+        timer = null;
+      }
+    });
+    return () => {
+      unsub();
+      if (timer) window.clearInterval(timer);
+    };
+  }, [pushToast]);
 
   // Real-time SSE listener (/api/notifications/stream)
   useEffect(() => {

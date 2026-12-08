@@ -1,5 +1,12 @@
 import { initializeApp, getApps } from 'firebase/app';
-import { getAuth, GoogleAuthProvider, type User } from 'firebase/auth';
+import {
+  browserLocalPersistence,
+  getAuth,
+  GoogleAuthProvider,
+  setPersistence,
+  signInWithPopup,
+  type User,
+} from 'firebase/auth';
 import { getFirestore } from 'firebase/firestore';
 
 const firebaseConfig = {
@@ -14,6 +21,8 @@ const firebaseConfig = {
 const app = getApps().length > 0 ? getApps()[0] : initializeApp(firebaseConfig);
 
 export const studioAuth = getAuth(app);
+setPersistence(studioAuth, browserLocalPersistence).catch(() => {});
+
 export const studioGoogleProvider = new GoogleAuthProvider();
 studioGoogleProvider.setCustomParameters({ prompt: 'select_account' });
 
@@ -32,3 +41,62 @@ export function isVerifiedStudioOwner(user: User | null): boolean {
       user.email.toLowerCase() === STUDIO_OWNER_EMAIL.toLowerCase()
   );
 }
+
+/**
+ * Always uses signInWithPopup (never signInWithRedirect, which fails in
+ * storage-partitioned mobile/PWA browsers with "missing initial state").
+ */
+export async function signInOwnerWithGoogle(): Promise<User> {
+  const cred = await signInWithPopup(studioAuth, studioGoogleProvider);
+  return cred.user;
+}
+
+export const REQUIRED_FIRESTORE_RULES = `rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isOwner() {
+      return request.auth != null
+        && request.auth.token.email_verified == true
+        && request.auth.token.email == "siddharthsakhar@gmail.com";
+    }
+
+    match /daily_entries/{date} {
+      allow read, write: if isOwner();
+    }
+    match /lifeos_workspaces/{docId} {
+      allow read, write: if isOwner();
+    }
+    match /video_orders/{orderId} {
+      allow create: if true;
+      allow read, update, delete: if isOwner();
+    }
+    match /video_payments/{paymentId} {
+      allow create: if true;
+      allow read, update, delete: if isOwner();
+    }
+    match /portfolio_videos/{videoId} {
+      allow read: if true;
+      allow write: if isOwner();
+    }
+    match /site_analytics_visits/{visitId} {
+      allow create: if true;
+      allow read, update, delete: if isOwner();
+    }
+    match /web_orders/{orderId} {
+      allow create: if true;
+      allow read, update, delete: if isOwner();
+    }
+    match /web_payments/{paymentId} {
+      allow create: if true;
+      allow read, update, delete: if isOwner();
+    }
+    match /web_projects/{projectId} {
+      allow read: if true;
+      allow write: if isOwner();
+    }
+    match /web_analytics_visits/{visitId} {
+      allow create: if true;
+      allow read, update, delete: if isOwner();
+    }
+  }
+}`;

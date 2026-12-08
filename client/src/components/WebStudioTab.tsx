@@ -1,13 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import {
-  getRedirectResult,
-  onAuthStateChanged,
-  signInWithPopup,
-  signInWithRedirect,
-  signOut,
-  type User,
-} from 'firebase/auth';
+import { onAuthStateChanged, signOut, type User } from 'firebase/auth';
 import {
   collection,
   deleteDoc,
@@ -55,10 +48,11 @@ import { useApp } from '../context/AppContext';
 import { playChime } from '../lib/audio';
 import {
   isVerifiedStudioOwner,
+  REQUIRED_FIRESTORE_RULES,
+  signInOwnerWithGoogle,
   STUDIO_OWNER_EMAIL,
   studioAuth,
   studioDb,
-  studioGoogleProvider,
 } from '../lib/firebase';
 
 export type WebOrderStatus = 'New' | 'In Design / Dev' | 'Preview Sent' | 'Completed';
@@ -474,9 +468,6 @@ export const WebStudioTab: React.FC = () => {
   const seenOrderIdsRef = useRef<Set<string>>(new Set());
 
   useEffect(() => {
-    getRedirectResult(studioAuth).catch((err) => {
-      if (err instanceof Error) setAuthError(err.message);
-    });
     return onAuthStateChanged(studioAuth, (u) => {
       setFbUser(u);
       setAuthLoading(false);
@@ -580,8 +571,8 @@ export const WebStudioTab: React.FC = () => {
   const handleGoogleSignIn = async () => {
     setAuthError(null);
     try {
-      const cred = await signInWithPopup(studioAuth, studioGoogleProvider);
-      if (!isVerifiedStudioOwner(cred.user)) {
+      const signedInUser = await signInOwnerWithGoogle();
+      if (!isVerifiedStudioOwner(signedInUser)) {
         pushToast({
           title: 'Wrong Google Account',
           message: `Please sign in as ${STUDIO_OWNER_EMAIL}.`,
@@ -591,18 +582,7 @@ export const WebStudioTab: React.FC = () => {
         pushToast({ title: 'AXIS Web Studio connected', tone: 'success' });
       }
     } catch (err: unknown) {
-      const code =
-        typeof err === 'object' && err !== null && 'code' in err
-          ? String((err as { code?: string }).code)
-          : '';
-      if (
-        code === 'auth/popup-blocked' ||
-        code === 'auth/operation-not-supported-in-this-environment'
-      ) {
-        await signInWithRedirect(studioAuth, studioGoogleProvider);
-        return;
-      }
-      setAuthError(err instanceof Error ? err.message : 'Sign-in failed');
+      setAuthError(err instanceof Error ? err.message : 'Sign-in failed — allow popups and try again.');
     }
   };
 
@@ -889,8 +869,29 @@ export const WebStudioTab: React.FC = () => {
       </div>
 
       {syncError && (
-        <div className="rounded-xl border border-[var(--danger)]/40 bg-[var(--danger)]/10 px-4 py-2.5 text-xs text-[var(--danger)]">
-          Firestore sync error: {syncError}
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[var(--danger)]/40 bg-[var(--danger)]/10 px-4 py-2.5 text-xs text-[var(--danger)]">
+          <span>Firestore sync error: {syncError}</span>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => {
+                navigator.clipboard.writeText(REQUIRED_FIRESTORE_RULES).then(() => {
+                  pushToast({ title: 'Firestore Rules copied — paste in Firebase Console', tone: 'success' });
+                });
+              }}
+              className="rounded-lg border border-[var(--danger)]/40 px-2.5 py-1 font-semibold hover:bg-[var(--danger)]/20"
+            >
+              Copy Rules
+            </button>
+            <a
+              href="https://console.firebase.google.com/project/shaped-span-v4cnq/firestore/databases/ai-studio-siddharthsakhare-5ae02651-85c5-4bc2-ac85-3aa2391800f3/rules"
+              target="_blank"
+              rel="noreferrer"
+              className="underline font-semibold"
+            >
+              Open Firebase Rules
+            </a>
+          </div>
         </div>
       )}
 

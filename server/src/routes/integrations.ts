@@ -219,3 +219,95 @@ integrationsRouter.get('/api/integrations/export', (req, res) => {
   };
   res.json(payload);
 });
+
+integrationsRouter.post('/api/integrations/import', (req, res) => {
+  const { ownerId } = req as AuthenticatedRequest;
+  const body = (req.body || {}) as {
+    tasks?: Array<Record<string, unknown>>;
+    notes?: Array<Record<string, unknown>>;
+    memories?: Array<Record<string, unknown>>;
+    geminiPlans?: Array<Record<string, unknown>>;
+    videoSaves?: Array<Record<string, unknown>>;
+  };
+
+  let imported = 0;
+  db.transaction(() => {
+    const defaultList = db
+      .prepare('SELECT id FROM task_lists WHERE owner_id = ? ORDER BY sort_order ASC LIMIT 1')
+      .get<{ id: string }>(ownerId);
+
+    for (const t of body.tasks || []) {
+      if (!t.id || !t.title) continue;
+      const resRun = db
+        .prepare(
+          `INSERT OR IGNORE INTO tasks (id, owner_id, list_id, title, notes, subtasks_json, priority, due_date, reminder_time, repeat_rule, repeat_days_json, is_complete_day, completed, completed_at, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          String(t.id),
+          ownerId,
+          String(t.list_id || defaultList?.id || ''),
+          String(t.title),
+          String(t.notes || ''),
+          String(t.subtasks_json || '[]'),
+          String(t.priority || 'medium'),
+          t.due_date ? String(t.due_date) : null,
+          t.reminder_time ? String(t.reminder_time) : null,
+          String(t.repeat_rule || 'none'),
+          String(t.repeat_days_json || '[]'),
+          Number(t.is_complete_day || 0),
+          Number(t.completed || 0),
+          t.completed_at ? String(t.completed_at) : null,
+          String(t.created_at || new Date().toISOString()),
+          String(t.updated_at || new Date().toISOString())
+        );
+      imported += Number(resRun.changes);
+    }
+
+    for (const n of body.notes || []) {
+      if (!n.id || !n.title) continue;
+      const resRun = db
+        .prepare(
+          `INSERT OR IGNORE INTO notes (id, owner_id, title, content, tags_json, color_tag, pinned, archived, source, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          String(n.id),
+          ownerId,
+          String(n.title),
+          String(n.content || ''),
+          String(n.tags_json || '[]'),
+          String(n.color_tag || '#A8C7FA'),
+          Number(n.pinned || 0),
+          Number(n.archived || 0),
+          String(n.source || 'manual'),
+          String(n.created_at || new Date().toISOString()),
+          String(n.updated_at || new Date().toISOString())
+        );
+      imported += Number(resRun.changes);
+    }
+
+    for (const m of body.memories || []) {
+      if (!m.id || !m.title) continue;
+      const resRun = db
+        .prepare(
+          `INSERT OR IGNORE INTO memories (id, owner_id, category, title, content, tags_json, gimico_synced, created_at, updated_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          String(m.id),
+          ownerId,
+          String(m.category || 'General'),
+          String(m.title),
+          String(m.content || ''),
+          String(m.tags_json || '[]'),
+          Number(m.gimico_synced || 0),
+          String(m.created_at || new Date().toISOString()),
+          String(m.updated_at || new Date().toISOString())
+        );
+      imported += Number(resRun.changes);
+    }
+  });
+
+  res.json({ ok: true, imported });
+});

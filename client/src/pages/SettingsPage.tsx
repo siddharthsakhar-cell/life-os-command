@@ -31,9 +31,10 @@ import {
 import { Link, useSearchParams } from 'react-router-dom';
 import { useApp } from '../context/AppContext';
 import { api } from '../lib/api';
+import { syncWorkspaceToCloud } from '../lib/cloudSync';
 import { playChime } from '../lib/audio';
-import { isVerifiedStudioOwner, STUDIO_OWNER_EMAIL, studioAuth, studioGoogleProvider } from '../lib/firebase';
-import { onAuthStateChanged, signInWithPopup, signInWithRedirect, type User } from 'firebase/auth';
+import { isVerifiedStudioOwner, signInOwnerWithGoogle, STUDIO_OWNER_EMAIL, studioAuth } from '../lib/firebase';
+import { onAuthStateChanged, type User } from 'firebase/auth';
 import type { IntegrationSettings, ThemeMode } from '../types';
 
 export const SettingsPage: React.FC = () => {
@@ -98,18 +99,10 @@ export const SettingsPage: React.FC = () => {
 
   const handleConnectGimicoGoogle = async () => {
     try {
-      await signInWithPopup(studioAuth, studioGoogleProvider);
-      pushToast({ title: 'Gimico Daily Sync connected', tone: 'success' });
+      await signInOwnerWithGoogle();
+      pushToast({ title: 'Studio + Gimico + Cross-Device Sync connected', tone: 'success' });
     } catch (err: unknown) {
-      const code =
-        typeof err === 'object' && err !== null && 'code' in err
-          ? String((err as { code?: string }).code)
-          : '';
-      if (code === 'auth/popup-blocked' || code === 'auth/operation-not-supported-in-this-environment') {
-        await signInWithRedirect(studioAuth, studioGoogleProvider);
-        return;
-      }
-      pushToast({ title: 'Google Sign-In failed', message: err instanceof Error ? err.message : undefined, tone: 'danger' });
+      pushToast({ title: 'Google Sign-In failed', message: err instanceof Error ? err.message : 'Allow popups and retry', tone: 'danger' });
     }
   };
 
@@ -166,7 +159,7 @@ export const SettingsPage: React.FC = () => {
     setBusyAction('sync-all');
     try {
       const res = await api.syncAllIntegrations();
-      await Promise.all([loadSettings(), refreshUser()]);
+      await Promise.all([loadSettings(), refreshUser(), syncWorkspaceToCloud()]);
       pushToast({ title: 'All accounts synced', message: res.message, tone: 'success' });
     } catch (err) {
       pushToast({
