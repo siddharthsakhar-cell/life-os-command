@@ -1,0 +1,13 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" fill="none">
+  <rect width="128" height="128" rx="32" fill="#131314"/>
+  <rect x="6" y="6" width="116" height="116" rx="28" stroke="#333537" stroke-width="2"/>
+  <path d="M64 24C66.5 45.5 82.5 61.5 104 64C82.5 66.5 66.5 82.5 64 104C61.5 82.5 45.5 66.5 24 64C45.5 61.5 61.5 45.5 64 24Z" fill="url(#gem)"/>
+  <circle cx="92" cy="36" r="6" fill="#81C995"/>
+  <defs>
+    <linearGradient id="gem" x1="24" y1="24" x2="104" y2="104" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#A8C7FA"/>
+      <stop offset="0.55" stop-color="#8AB4F8"/>
+      <stop offset="1" stop-color="#81C995"/>
+    </linearGradient>
+  </defs>
+</svg>

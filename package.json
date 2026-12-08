@@ -1,0 +1,11 @@
+{
+  "name": "personal-command-life-os",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "dev": "node scripts/dev.mjs",
+    "build": "npm.cmd --prefix server run build && npm.cmd --prefix client run build",
+    "typecheck": "npm.cmd --prefix server run typecheck && npm.cmd --prefix client run typecheck",
+    "start": "node server/dist/index.js"
+  }
+}

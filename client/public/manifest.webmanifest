@@ -1,0 +1,45 @@
+{
+  "name": "Life OS — Personal Command",
+  "short_name": "Life OS",
+  "description": "Zero-bloat personal command workspace for Daily check-ins, Tasks, Notes, Orders, 5-Year Memory Vault & Gemini MCP.",
+  "start_url": "/daily",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#131314",
+  "theme_color": "#131314",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    },
+    {
+      "src": "/icon-maskable.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "maskable"
+    }
+  ],
+  "shortcuts": [
+    {
+      "name": "Add Task",
+      "short_name": "Add Task",
+      "url": "/tasks?new=1",
+      "icons": [{ "src": "/icon.svg", "sizes": "any" }]
+    },
+    {
+      "name": "Calendar & Events",
+      "short_name": "Events",
+      "url": "/home",
+      "icons": [{ "src": "/icon.svg", "sizes": "any" }]
+    },
+    {
+      "name": "Daily Check-In",
+      "short_name": "Daily",
+      "url": "/daily",
+      "icons": [{ "src": "/icon.svg", "sizes": "any" }]
+    }
+  ]
+}
