@@ -265,18 +265,18 @@ export const DailyPage: React.FC = () => {
     loadLocalDaily();
   }, [loadLocalDaily]);
 
-  // Direct Firestore real-time two-way sync (zero iframe, zero login loop!)
+  // Direct Firestore real-time two-way sync (merges local + cloud so local entries are never lost)
   useEffect(() => {
     if (!ownerVerified) return;
     setFirestoreError(null);
     const unsub = onSnapshot(
       query(collection(studioDb, 'daily_entries'), limit(100)),
       (snap) => {
-        if (snap.empty) return;
-        const remoteEntries: DailyEntry[] = snap.docs.map((d) => {
+        const remoteMap = new Map<string, DailyEntry>();
+        for (const d of snap.docs) {
           const data = d.data() as Record<string, unknown>;
           const dateStr = String(data.date || d.id);
-          return {
+          remoteMap.set(dateStr, {
             id: String(data.id || d.id),
             ownerId: String(data.owner_id || user.id),
             entryDate: dateStr,
@@ -290,10 +290,39 @@ export const DailyPage: React.FC = () => {
               typeof data.created_at === 'string' ? data.created_at : new Date().toISOString(),
             updatedAt:
               typeof data.updated_at === 'string' ? data.updated_at : new Date().toISOString(),
-          };
+          });
+        }
+
+        setEntries((localCur) => {
+          const merged = new Map<string, DailyEntry>(remoteMap);
+          for (const localEntry of localCur) {
+            const remoteEntry = merged.get(localEntry.entryDate);
+            if (!remoteEntry || localEntry.updatedAt > remoteEntry.updatedAt) {
+              // Keep newer/unsynced local entry and push it to Firestore automatically
+              merged.set(localEntry.entryDate, localEntry);
+              setDoc(
+                doc(studioDb, 'daily_entries', localEntry.entryDate),
+                {
+                  id: localEntry.id,
+                  owner_id: localEntry.ownerId || user.id,
+                  date: localEntry.entryDate,
+                  entry_time: localEntry.entryTime,
+                  mood: localEntry.mood,
+                  activities: localEntry.activities,
+                  sleep_hours: localEntry.sleepHours,
+                  goal: localEntry.primaryGoal,
+                  notes: localEntry.note,
+                  created_at: localEntry.createdAt,
+                  updated_at: localEntry.updatedAt,
+                },
+                { merge: true }
+              ).catch(() => {});
+            }
+          }
+          const result = Array.from(merged.values());
+          result.sort((a, b) => b.entryDate.localeCompare(a.entryDate));
+          return result;
         });
-        remoteEntries.sort((a, b) => b.entryDate.localeCompare(a.entryDate));
-        setEntries(remoteEntries);
       },
       (err) => setFirestoreError(err.message)
     );

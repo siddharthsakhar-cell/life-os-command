@@ -48,19 +48,27 @@ function escapeHtml(val: string): string {
     .replace(/"/g, '&quot;');
 }
 
-// --- OAuth 2.1 Discovery Metadata ---
-mcpRouter.get('/.well-known/oauth-authorization-server', (req, res) => {
-  const origin = getBaseOrigin(req);
-  res.json({
+// --- OAuth 2.1 Discovery Metadata (with RFC 7591 Dynamic Client Registration for Gemini) ---
+function buildOAuthMetadata(origin: string) {
+  return {
     issuer: origin,
     authorization_endpoint: `${origin}/api/mcp/oauth/authorize`,
     token_endpoint: `${origin}/api/mcp/oauth/token`,
+    registration_endpoint: `${origin}/api/mcp/oauth/register`,
     response_types_supported: ['code'],
-    grant_types_supported: ['authorization_code', 'client_credentials'],
+    grant_types_supported: ['authorization_code', 'client_credentials', 'refresh_token'],
     code_challenge_methods_supported: ['S256'],
-    token_endpoint_auth_methods_supported: ['none', 'client_secret_post'],
+    token_endpoint_auth_methods_supported: ['none', 'client_secret_post', 'client_secret_basic'],
     scopes_supported: ['mcp:tools', 'mcp:resources'],
-  });
+  };
+}
+
+mcpRouter.get('/.well-known/oauth-authorization-server', (req, res) => {
+  res.json(buildOAuthMetadata(getBaseOrigin(req)));
+});
+
+mcpRouter.get('/.well-known/oauth-authorization-server/mcp', (req, res) => {
+  res.json(buildOAuthMetadata(getBaseOrigin(req)));
 });
 
 mcpRouter.get('/.well-known/oauth-protected-resource', (req, res) => {
@@ -70,6 +78,54 @@ mcpRouter.get('/.well-known/oauth-protected-resource', (req, res) => {
     authorization_servers: [origin],
     bearer_methods_supported: ['header'],
     scopes_supported: ['mcp:tools', 'mcp:resources'],
+  });
+});
+
+mcpRouter.get('/.well-known/oauth-protected-resource/mcp', (req, res) => {
+  const origin = getBaseOrigin(req);
+  res.json({
+    resource: `${origin}/mcp`,
+    authorization_servers: [origin],
+    bearer_methods_supported: ['header'],
+    scopes_supported: ['mcp:tools', 'mcp:resources'],
+  });
+});
+
+// --- OAuth 2.0 Dynamic Client Registration (RFC 7591 — lets Gemini connect with URL only) ---
+mcpRouter.post('/api/mcp/oauth/register', (req, res) => {
+  const body = req.body && typeof req.body === 'object' ? (req.body as Record<string, unknown>) : {};
+  const clientName =
+    typeof body.client_name === 'string' && body.client_name.trim()
+      ? body.client_name.trim()
+      : 'Gemini MCP Client';
+  const redirectUris = Array.isArray(body.redirect_uris)
+    ? body.redirect_uris.filter((u): u is string => typeof u === 'string')
+    : [];
+  const grantTypes = Array.isArray(body.grant_types)
+    ? body.grant_types.filter((g): g is string => typeof g === 'string')
+    : ['authorization_code', 'refresh_token'];
+  const responseTypes = Array.isArray(body.response_types)
+    ? body.response_types.filter((r): r is string => typeof r === 'string')
+    : ['code'];
+  const authMethod =
+    typeof body.token_endpoint_auth_method === 'string'
+      ? body.token_endpoint_auth_method
+      : 'client_secret_post';
+
+  const clientId = `mcp_client_${generateRandomToken(12)}`;
+  const clientSecret = authMethod === 'none' ? undefined : `mcp_sec_${generateRandomToken(20)}`;
+
+  res.status(201).json({
+    client_id: clientId,
+    ...(clientSecret ? { client_secret: clientSecret } : {}),
+    client_id_issued_at: Math.floor(Date.now() / 1000),
+    client_secret_expires_at: 0,
+    client_name: clientName,
+    redirect_uris: redirectUris,
+    grant_types: grantTypes,
+    response_types: responseTypes,
+    token_endpoint_auth_method: authMethod,
+    scope: typeof body.scope === 'string' ? body.scope : 'mcp:tools mcp:resources',
   });
 });
 
@@ -600,7 +656,7 @@ const MCP_TOOLS: McpToolDefinition[] = [
   },
   {
     name: 'notifications_create',
-    description: 'Create and push a notification (or schedule a reminder).',
+    description: 'Create and push a notification (or schedule a reminder) as Gemini Coach/Guide.',
     inputSchema: {
       type: 'object',
       required: ['title', 'message'],
@@ -613,6 +669,24 @@ const MCP_TOOLS: McpToolDefinition[] = [
         scheduledFor: { type: 'string', description: 'Optional ISO timestamp' },
       },
     },
+  },
+  {
+    name: 'task_lists_create',
+    description: 'Create a new Task folder/list so tasks can be organized into custom folders.',
+    inputSchema: {
+      type: 'object',
+      required: ['name'],
+      properties: {
+        name: { type: 'string', description: 'Folder/list name' },
+        icon: { type: 'string', description: 'Optional emoji or icon name' },
+      },
+    },
+  },
+  {
+    name: 'coach_get_overview',
+    description:
+      'Get a complete Life OS snapshot (open tasks, task folders, recent daily entries & streak, active orders, notes/memories/plans, unread notifications) so Gemini can act as a personal Coach & Guide.',
+    inputSchema: { type: 'object', properties: {} },
   },
 ];
 
@@ -1086,6 +1160,58 @@ async function executeMcpToolCall(
         scheduledFor: typeof args.scheduledFor === 'string' ? args.scheduledFor : null,
       });
       return toolSuccess({ notification });
+    }
+
+    case 'task_lists_create': {
+      const name = typeof args.name === 'string' ? args.name.trim() : '';
+      if (!name) throw new Error('Task list name is required');
+      const id = generateId('list');
+      const now = new Date().toISOString();
+      const maxPos = db
+        .prepare('SELECT COALESCE(MAX(position), 0) as m FROM task_lists WHERE owner_id = ?')
+        .get<{ m: number }>(ownerId);
+      db.prepare(
+        'INSERT INTO task_lists (id, owner_id, name, icon, position, created_at) VALUES (?, ?, ?, ?, ?, ?)'
+      ).run(id, ownerId, name, typeof args.icon === 'string' ? args.icon : 'folder', (maxPos?.m ?? 0) + 1, now);
+      const list = db.prepare('SELECT * FROM task_lists WHERE id = ?').get(id);
+      return toolSuccess({ list });
+    }
+
+    case 'coach_get_overview': {
+      const lists = db
+        .prepare('SELECT id, name, icon FROM task_lists WHERE owner_id = ? ORDER BY position ASC')
+        .all(ownerId);
+      const openTasks = db
+        .prepare('SELECT id, title, list_id, priority, due_date, reminder_time FROM tasks WHERE owner_id = ? AND completed = 0 ORDER BY due_date ASC LIMIT 30')
+        .all(ownerId);
+      const recentDaily = db
+        .prepare('SELECT entry_date, mood, sleep_hours, primary_goal, note, activities_json FROM daily_entries WHERE owner_id = ? ORDER BY entry_date DESC LIMIT 14')
+        .all(ownerId);
+      const activeOrders = db
+        .prepare("SELECT id, client_name, project_title, status, due_date, total_amount FROM orders WHERE owner_id = ? AND status != 'delivered' ORDER BY updated_at DESC LIMIT 20")
+        .all(ownerId);
+      const recentMemories = db
+        .prepare('SELECT id, title, category, horizon_years, created_at FROM memories WHERE owner_id = ? ORDER BY created_at DESC LIMIT 15')
+        .all(ownerId);
+      const recentNotes = db
+        .prepare('SELECT id, title, category, updated_at FROM notes WHERE owner_id = ? ORDER BY updated_at DESC LIMIT 15')
+        .all(ownerId);
+      const recentPlans = db
+        .prepare('SELECT id, title, plan_date, plan_time, completed FROM gemini_plans WHERE owner_id = ? ORDER BY plan_date DESC LIMIT 15')
+        .all(ownerId);
+      const unreadCount = db
+        .prepare('SELECT COUNT(*) as c FROM notifications WHERE owner_id = ? AND read = 0 AND delivered = 1')
+        .get<{ c: number }>(ownerId);
+      return toolSuccess({
+        lists,
+        openTasks,
+        recentDaily,
+        activeOrders,
+        recentMemories,
+        recentNotes,
+        recentPlans,
+        unreadNotifications: unreadCount?.c ?? 0,
+      });
     }
 
     default:

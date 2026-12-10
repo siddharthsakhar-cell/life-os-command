@@ -765,11 +765,11 @@ export const SettingsPage: React.FC = () => {
           <span
             className="rounded-full px-2.5 py-1 text-[11px] font-semibold"
             style={{
-              backgroundColor: settings?.mcpTokenSet ? 'rgba(129, 201, 149, 0.16)' : 'var(--bg-pill)',
-              color: settings?.mcpTokenSet ? 'var(--success)' : 'var(--text-secondary)',
+              backgroundColor: 'rgba(129, 201, 149, 0.16)',
+              color: 'var(--success)',
             }}
           >
-            {settings?.mcpTokenSet ? `Active (${settings.mcpActiveTokenPreview || 'Token set'})` : 'No Token Generated'}
+            Auto-Register Ready (No Token Needed)
           </span>
         </div>
 
@@ -780,67 +780,79 @@ export const SettingsPage: React.FC = () => {
         >
           <div className="min-w-0">
             <div className="text-[10px] uppercase tracking-wider" style={{ color: 'var(--text-secondary)' }}>
-              MCP Server Endpoint
+              MCP Server URL (Paste into Gemini — 1-Click Connect)
             </div>
             <div className="truncate font-mono text-xs">{mcpEndpoint}</div>
           </div>
           <button
             type="button"
             onClick={() => copyText('mcp-url', mcpEndpoint)}
-            className="shrink-0 inline-flex items-center gap-1 rounded-full px-3 py-1.5 text-xs font-medium"
-            style={{ backgroundColor: 'var(--bg-surface)', color: 'var(--accent)' }}
-          >
-            {copiedKey === 'mcp-url' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
-            <span>{copiedKey === 'mcp-url' ? 'Copied' : 'Copy'}</span>
-          </button>
-        </div>
-
-        {generatedToken && (
-          <div
-            className="rounded-2xl border p-3.5 space-y-1.5"
-            style={{ backgroundColor: 'rgba(129, 201, 149, 0.1)', borderColor: 'var(--success)' }}
-          >
-            <div className="text-xs font-semibold" style={{ color: 'var(--success)' }}>
-              New Persistent Bearer Token (copy now):
-            </div>
-            <div className="flex items-center justify-between gap-2">
-              <code className="font-mono text-xs break-all">{generatedToken}</code>
-              <button
-                type="button"
-                onClick={() => copyText('mcp-tok', generatedToken)}
-                className="shrink-0 rounded-full px-3 py-1 text-xs font-semibold"
-                style={{ backgroundColor: 'var(--success)', color: '#052E16' }}
-              >
-                {copiedKey === 'mcp-tok' ? 'Copied' : 'Copy Token'}
-              </button>
-            </div>
-          </div>
-        )}
-
-        <div className="flex flex-wrap items-center gap-2">
-          <button
-            type="button"
-            onClick={handleGenerateMcpToken}
-            disabled={busyAction === 'mcp-gen'}
-            className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition active:scale-[0.98]"
+            className="shrink-0 inline-flex items-center gap-1 rounded-full px-3.5 py-1.5 text-xs font-semibold"
             style={{ backgroundColor: 'var(--btn-fill)', color: 'var(--btn-text)' }}
           >
-            <KeyRound className="h-3.5 w-3.5" />
-            <span>{settings?.mcpTokenSet ? 'Rotate Bearer Token' : 'Generate Bearer Token'}</span>
+            {copiedKey === 'mcp-url' ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+            <span>{copiedKey === 'mcp-url' ? 'Copied' : 'Copy MCP URL'}</span>
           </button>
-          {settings?.mcpTokenSet && (
-            <button
-              type="button"
-              onClick={handleRevokeMcpToken}
-              disabled={busyAction === 'mcp-rev'}
-              className="inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-medium"
-              style={{ borderColor: 'var(--danger)', color: 'var(--danger)' }}
-            >
-              <Trash2 className="h-3.5 w-3.5" />
-              <span>Revoke Token</span>
-            </button>
-          )}
         </div>
+
+        <p className="text-xs" style={{ color: 'var(--text-secondary)' }}>
+          In Gemini → <strong>Connectors → + Custom</strong>, paste this URL and click <strong>Next</strong>, then click <strong>Approve &amp; Connect</strong>. No Client ID, Client Secret, or manual token needed.
+        </p>
+
+        <details className="rounded-2xl border px-3.5 py-2.5" style={{ borderColor: 'var(--border-hairline)' }}>
+          <summary className="cursor-pointer text-xs font-medium" style={{ color: 'var(--text-secondary)' }}>
+            Advanced: Manual Bearer Token (only for CLI / scripts)
+            {settings?.mcpTokenSet ? ` · Active (${settings.mcpActiveTokenPreview || 'Token set'})` : ''}
+          </summary>
+          <div className="mt-3 space-y-3">
+            {generatedToken && (
+              <div
+                className="rounded-2xl border p-3.5 space-y-1.5"
+                style={{ backgroundColor: 'rgba(129, 201, 149, 0.1)', borderColor: 'var(--success)' }}
+              >
+                <div className="text-xs font-semibold" style={{ color: 'var(--success)' }}>
+                  New Persistent Bearer Token (copy now):
+                </div>
+                <div className="flex items-center justify-between gap-2">
+                  <code className="font-mono text-xs break-all">{generatedToken}</code>
+                  <button
+                    type="button"
+                    onClick={() => copyText('mcp-tok', generatedToken)}
+                    className="shrink-0 rounded-full px-3 py-1 text-xs font-semibold"
+                    style={{ backgroundColor: 'var(--success)', color: '#052E16' }}
+                  >
+                    {copiedKey === 'mcp-tok' ? 'Copied' : 'Copy Token'}
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleGenerateMcpToken}
+                disabled={busyAction === 'mcp-gen'}
+                className="inline-flex items-center gap-1.5 rounded-full px-4 py-2 text-xs font-semibold transition active:scale-[0.98]"
+                style={{ backgroundColor: 'var(--btn-fill)', color: 'var(--btn-text)' }}
+              >
+                <KeyRound className="h-3.5 w-3.5" />
+                <span>{settings?.mcpTokenSet ? 'Rotate Bearer Token' : 'Generate Bearer Token'}</span>
+              </button>
+              {settings?.mcpTokenSet && (
+                <button
+                  type="button"
+                  onClick={handleRevokeMcpToken}
+                  disabled={busyAction === 'mcp-rev'}
+                  className="inline-flex items-center gap-1.5 rounded-full border px-4 py-2 text-xs font-medium"
+                  style={{ borderColor: 'var(--danger)', color: 'var(--danger)' }}
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span>Revoke Token</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </details>
 
         <div
           className="rounded-2xl border p-3.5 text-xs space-y-1.5"

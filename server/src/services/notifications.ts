@@ -362,7 +362,7 @@ export function startReminderScheduler(): void {
 
       for (const u of users) {
         const reminderTime = u.daily_reminder_time || '21:00';
-        if (hhmm === reminderTime && dailyReminderSentMap.get(u.id) !== dateStr) {
+        if (hhmm >= reminderTime && dailyReminderSentMap.get(u.id) !== dateStr) {
           dailyReminderSentMap.set(u.id, dateStr);
           const alreadyLogged = db
             .prepare('SELECT id FROM daily_entries WHERE owner_id = ? AND entry_date = ? LIMIT 1')
